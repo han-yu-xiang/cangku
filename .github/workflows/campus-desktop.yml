@@ -1,0 +1,81 @@
+name: Campus V1.1 render and desktop package
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/campus-desktop.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: campus-v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore verified material archive
+        uses: actions/download-artifact@v4
+        with:
+          name: campus-v1-assets
+          run-id: 49500316964
+          github-token: ${{ github.token }}
+          path: campus-v1/assets
+      - name: Get official OSM XML fallback
+        run: python acquire_osm.py
+        continue-on-error: true
+      - name: Install renderer
+        run: npm install --no-audit --no-fund
+      - name: Geometry regression
+        run: npm test
+      - name: Validate real map when available
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile,writeFile} from 'node:fs/promises';
+          let raw;
+          try { raw=JSON.parse(await readFile('assets/osm.json','utf8')); }
+          catch(e) { console.log('Real map unavailable:',e.message); process.exit(0); }
+          const {generate}=new Function(await readFile('geometry-worker.js','utf8')+'\nreturn {generate};')();
+          const r=generate(raw,true);
+          const report={buildings:r.stats.buildings,roads:r.stats.roads,water:r.stats.liveWater,triangles:r.stats.vertices/3};
+          console.log(JSON.stringify(report));
+          await writeFile('assets/real-map-validation.json',JSON.stringify(report,null,2));
+          JS
+        continue-on-error: true
+      - name: Install browser test
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install chromium
+        continue-on-error: true
+      - name: Test actual WebGL render
+        run: node browser-smoke.mjs
+        continue-on-error: true
+      - name: Prepare desktop bundle
+        if: always()
+        run: |
+          mkdir -p /tmp/campus-desktop/node_modules
+          cp -r assets /tmp/campus-desktop/
+          cp -r node_modules/three /tmp/campus-desktop/node_modules/
+          cp *.mjs *.js *.html *.bat *.py package.json README.md /tmp/campus-desktop/
+          if [ -d validation ]; then cp -r validation /tmp/campus-desktop/; fi
+      - name: Upload desktop bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-v1.1-desktop
+          path: /tmp/campus-desktop/
+          retention-days: 30
+          compression-level: 1
+      - name: Upload screenshots and validation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-v1.1-validation
+          path: campus-v1/validation/
+          if-no-files-found: warn
+          retention-days: 30
