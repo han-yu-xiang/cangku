@@ -1,0 +1,27 @@
+name: Campus 2026 satellite evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [campus-v2-fidelity]
+    paths:
+      - '.github/workflows/campus-sentinel.yml'
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    defaults:
+      run:
+        working-directory: campus-v1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install geospatial stack
+        run: python -m pip install --quiet rasterio numpy
+      - name: Acquire cloud-screened 2026 satellite observations
+        run: python acquire_sentinel.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: campus-sentinel-2026
+          path: campus-v1/assets/sentinel-2026.json
+          retention-days: 30
