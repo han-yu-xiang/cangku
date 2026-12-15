@@ -1,4 +1,4 @@
-name: Campus V2 fidelity browser validation — terrain revision
+name: Campus V2 fidelity browser validation — 2026 data revision
 on:
   workflow_dispatch:
   push:
@@ -32,6 +32,12 @@ jobs:
           run-id: 49503335718
           github-token: ${{ github.token }}
           path: /tmp/geodata
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-sentinel-2026
+          run-id: 49575126502
+          github-token: ${{ github.token }}
+          path: /tmp/sentinel
       - name: Restore real maps and textures
         run: |
           cp -a /tmp/base-campus/assets .
@@ -40,6 +46,8 @@ jobs:
           find /tmp/geodata -name osm-fused.json -exec cp {} assets/ \;
           test -f assets/landcover.json
           test -f assets/osm-fused.json
+          find /tmp/sentinel -name sentinel-2026.json -exec cp {} assets/ \;
+          test -f assets/sentinel-2026.json
       - name: Geometry regression
         run: npm test
       - name: Install browser
