@@ -1,0 +1,79 @@
+name: Campus V1.2 fidelity validation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/campus-v12.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: campus-v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore actual map and materials
+        uses: actions/download-artifact@v4
+        with:
+          name: campus-v1.1-desktop
+          run-id: 49500852464
+          github-token: ${{ github.token }}
+          path: /tmp/campus-v11
+      - name: Restore verified assets
+        run: |
+          cp -r /tmp/campus-v11/assets .
+          cp -r /tmp/campus-v11/node_modules .
+      - name: Validate geometry and actual map
+        run: |
+          npm test
+          node --input-type=module <<'JS'
+          import {readFile,writeFile} from 'node:fs/promises';
+          const raw=JSON.parse(await readFile('assets/osm.json','utf8'));
+          const {generate}=new Function(await readFile('geometry-worker.js','utf8')+'\nreturn {generate};')();
+          const r=generate(raw,false);
+          const report={buildings:r.stats.buildings,roads:r.stats.roads,water:r.stats.water,trees:r.stats.trees,triangles:r.stats.vertices/3,detail:r.stats.streetDetail,signs:r.signs.length,materials:[...new Set(r.pages.map(p=>p.kind))]};
+          if(r.stats.buildings!==115||r.stats.roads<280||!r.pages.some(p=>p.kind==='foliage')||!r.pages.some(p=>p.kind==='metal')||r.pages.some(p=>p.p.length%9)) throw Error('Real map regression');
+          console.log(JSON.stringify(report,null,2));
+          await writeFile('assets/real-map-validation.json',JSON.stringify(report,null,2));
+          JS
+      - name: Install Chinese fonts for screenshots
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+        continue-on-error: true
+      - name: Install browser test
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install chromium
+      - name: Render actual map and inspect
+        run: node browser-smoke.mjs
+        continue-on-error: true
+      - name: Prepare desktop bundle
+        if: always()
+        run: |
+          mkdir -p /tmp/campus-desktop/node_modules
+          cp -r assets /tmp/campus-desktop/
+          cp -r node_modules/three /tmp/campus-desktop/node_modules/
+          cp *.mjs *.js *.html *.bat *.py package.json README.md /tmp/campus-desktop/
+          if [ -d validation ]; then cp -r validation /tmp/campus-desktop/; fi
+      - name: Upload V1.2 desktop
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-v1.2-desktop
+          path: /tmp/campus-desktop/
+          retention-days: 30
+          compression-level: 1
+      - name: Upload validation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-v1.2-validation
+          path: campus-v1/validation/
+          if-no-files-found: warn
+          retention-days: 30
