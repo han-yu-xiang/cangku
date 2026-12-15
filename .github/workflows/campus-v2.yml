@@ -1,4 +1,4 @@
-name: Campus V2 fidelity browser validation
+name: Campus V2 fidelity browser validation — terrain revision
 on:
   workflow_dispatch:
   push:
