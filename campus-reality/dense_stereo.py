@@ -63,7 +63,8 @@ def main():
         if usage[i.image_id]>=2 or usage[j.image_id]>=2:continue
         R,t=poses[i.image_id];R2,t2=poses[j.image_id];K,w,h=cameras[i.image_id];K2,_,_=cameras[j.image_id]
         RR=R2@R.T;TT=t2-RR@t
-        r1,r2,p1,p2,Q,_,_=cv2.stereoRectify(K,None,K2,None,(w,h),RR,TT,alpha=0,flags=cv2.CALIB_ZERO_DISPARITY)
+        try:r1,r2,p1,p2,Q,_,_=cv2.stereoRectify(K,None,K2,None,(w,h),np.ascontiguousarray(RR,dtype=np.float64),np.ascontiguousarray(TT.reshape(3,1),dtype=np.float64),alpha=0,flags=cv2.CALIB_ZERO_DISPARITY)
+        except cv2.error:continue
         if abs(p2[0,3])<abs(p2[1,3]):continue
         if not np.all(np.isfinite(Q)):continue
         a1=cv2.imread(str(a.sfm/'perspective'/i.name));a2=cv2.imread(str(a.sfm/'perspective'/j.name))
