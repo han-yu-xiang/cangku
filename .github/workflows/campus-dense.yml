@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install CPU reconstruction stack
-        run: python -m pip install --quiet 'pycolmap==4.0.4' opencv-python-headless numpy gdown
+        run: python -m pip install --quiet 'pycolmap==4.0.4' 'opencv-python-headless==4.11.0.86' numpy gdown
       - name: Check reconstruction API
         run: python -c "import pycolmap; print(pycolmap.__version__); print(pycolmap.extract_features.__doc__); print(pycolmap.match_exhaustive.__doc__)"
       - name: Download and unpack author-hosted campus panoramas
