@@ -12,7 +12,9 @@ exit /b 1
 set "OUT=reconstruction\intersection-%I%-%RANDOM%-%RANDOM%"
 python -m pip install pycolmap==4.0.4 opencv-python-headless numpy
 if errorlevel 1 (echo Install Python 3.12 x64 if no compatible wheel is found. & pause & exit /b 1)
-python panorama_sfm.py data\image --labels data\data_campus_train.txt --out "%OUT%" --intersection %I% --per-group 2
+python -c "from pathlib import Path; p=Path('data'); (p/'data_campus_all.txt').write_text('\n'.join((p/n).read_text(encoding='utf8') for n in ['data_campus_train.txt','data_campus_test.txt','data_campus_new.txt']),encoding='utf8')"
+if errorlevel 1 (pause & exit /b 1)
+python panorama_sfm.py data\image --labels data\data_campus_all.txt --out "%OUT%" --intersection %I% --per-group 2
 if errorlevel 1 (pause & exit /b 1)
 if exist dense_stereo.py python dense_stereo.py "%OUT%"
 echo Results: %OUT%
