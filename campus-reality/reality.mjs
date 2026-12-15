@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {junctionName} from './junctions.mjs';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {PLYLoader} from 'three/addons/loaders/PLYLoader.js';
 const $=id=>document.getElementById(id),view=$('view'),message=$('message');
@@ -12,8 +13,8 @@ const cloudScene=new THREE.Scene();cloudScene.background=new THREE.Color('#17232
 let data=null,ix=0,px=0,fx=0,yaw=0,pitch=0,mode='pano',drag=null,serial=0,cloudObj=null,texture=null,loading=false;
 const textureLoader=new THREE.TextureLoader();
 function current(){return data?.groups[ix]?.positions[px];}
-function populate(){const i=$('intersection'),p=$('position');i.replaceChildren();p.replaceChildren();for(let [n,g] of data.groups.entries()){let o=new Option('路口 '+g.id+'（'+g.count+' 帧）',String(n));i.add(o);}i.value=String(ix);for(let [n,g] of data.groups[ix].positions.entries())p.add(new Option('位置类别 '+g.id+'（'+g.frames.length+' 帧）',String(n)));p.value=String(px);}
-async function frame(){if(!current())return;let pos=current(),f=pos.frames[fx],id=++serial;loading=true;msg('正在加载原始照片…');try{let tex=await textureLoader.loadAsync('./data/image/'+encodeURIComponent(f.file));if(id!==serial){tex.dispose();return;}tex.colorSpace=THREE.SRGBColorSpace;texture?.dispose();texture=tex;sphere.material.map=tex;sphere.material.needsUpdate=true;loading=false;msg('');$('frame').textContent='路口 '+data.groups[ix].id+' · 位置类别 '+pos.id+' · '+(fx+1)+' / '+pos.frames.length+' · '+f.file;document.title='同济嘉定实景 · '+f.file;}catch(e){if(id===serial){loading=false;msg('该照片加载失败，请重新运行准备程序。');}}}
+function populate(){const i=$('intersection'),p=$('position');i.replaceChildren();p.replaceChildren();for(let [n,g] of data.groups.entries()){let o=new Option('路口 '+g.id+' · '+junctionName(g.id)+'（'+g.count+' 帧）',String(n));i.add(o);}i.value=String(ix);for(let [n,g] of data.groups[ix].positions.entries())p.add(new Option('位置类别 '+g.id+'（'+g.frames.length+' 帧）',String(n)));p.value=String(px);}
+async function frame(){if(!current())return;let pos=current(),f=pos.frames[fx],id=++serial;loading=true;msg('正在加载原始照片…');try{let tex=await textureLoader.loadAsync('./data/image/'+encodeURIComponent(f.file));if(id!==serial){tex.dispose();return;}tex.colorSpace=THREE.SRGBColorSpace;texture?.dispose();texture=tex;sphere.material.map=tex;sphere.material.needsUpdate=true;loading=false;msg('');$('frame').textContent='路口 '+data.groups[ix].id+' · '+junctionName(data.groups[ix].id)+' · 位置类别 '+pos.id+' · '+(fx+1)+' / '+pos.frames.length+' · '+f.file;document.title='同济嘉定实景 · '+f.file;}catch(e){if(id===serial){loading=false;msg('该照片加载失败，请重新运行准备程序。');}}}
 function change(d){if(!current()||mode!=='pano')return;let n=current().frames.length;fx=(fx+d+n)%n;frame();}
 $('intersection').onchange=e=>{ix=Number(e.target.value);px=fx=0;populate();frame();};
 $('position').onchange=e=>{px=Number(e.target.value);fx=0;frame();};
