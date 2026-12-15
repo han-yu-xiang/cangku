@@ -1,0 +1,42 @@
+name: Campus real-image evidence acquisition
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/campus-reality.yml'
+permissions:
+  contents: read
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: campus-reality
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: python -m pip install --quiet pillow gdown
+      - name: Collect geotagged reusable images
+        run: python acquire_photos.py
+      - name: Probe public campus panorama dataset
+        continue-on-error: true
+        run: |
+          mkdir -p evidence
+          timeout 90 gdown --fuzzy 'https://drive.google.com/file/d/1lCKlU1XAhBaLW5R3ttwevLY395pDLAAN/view?usp=sharing' -O /tmp/intersection_search_dwx.rar > evidence/panorama-download.log 2>&1
+          rc=$?
+          echo "Exit code: $rc" >> evidence/panorama-download.log
+          if [ "$rc" = 0 ]; then
+            ls -lh /tmp/intersection_search_dwx.rar >> evidence/panorama-download.log
+            file /tmp/intersection_search_dwx.rar >> evidence/panorama-download.log
+            7z l /tmp/intersection_search_dwx.rar | head -80 >> evidence/panorama-download.log || true
+          fi
+          cat evidence/panorama-download.log
+          # Research dataset is not redistributed without confirmed reuse rights.
+      - name: Archive licensed images and acquisition report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-reality-evidence
+          path: campus-reality/evidence/
+          retention-days: 30
