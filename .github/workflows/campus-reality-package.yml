@@ -41,6 +41,7 @@ jobs:
           python -m compileall -q release/*.py
           node --check release/reality.mjs
           node --check release/server.mjs
+          node --input-type=module -e "import {junctionMap,junctionName} from './release/junctions.mjs'; if(junctionMap.junctions.length!==8 || !junctionName(0)) process.exit(1)"
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:
