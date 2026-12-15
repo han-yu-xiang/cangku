@@ -1,0 +1,49 @@
+name: Campus reality research release
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/campus-reality-package.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install viewer dependency
+        working-directory: campus-reality
+        run: npm install --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-sfm-pilot-reports
+          run-id: 49540138135
+          github-token: ${{ github.token }}
+          path: campus-reality/reports
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-reality-viewer
+          run-id: 49540731772
+          github-token: ${{ github.token }}
+          path: /tmp/validated-viewer
+      - name: Assemble release
+        run: |
+          mkdir -p release/reports release/node_modules
+          cp campus-reality/*.py campus-reality/*.mjs campus-reality/*.html campus-reality/*.bat campus-reality/package.json campus-reality/README.md release/
+          cp -a campus-reality/node_modules/three release/node_modules/
+          cp campus-reality/reports/* release/reports/
+          cp /tmp/validated-viewer/reports/viewer-smoke.json release/reports/
+          python -m compileall -q release/*.py
+          node --check release/reality.mjs
+          node --check release/server.mjs
+          ls -lh release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: campus-reality-release
+          path: release/
+          retention-days: 30
