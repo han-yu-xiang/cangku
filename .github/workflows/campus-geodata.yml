@@ -1,0 +1,57 @@
+name: Campus additional geographic evidence
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/campus-geodata.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: campus-v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-v1.1-desktop
+          run-id: 49500852464
+          github-token: ${{ github.token }}
+          path: /tmp/campus-old
+      - name: Restore verified map
+        run: mkdir -p assets && cp /tmp/campus-old/assets/osm.json assets/
+      - name: Install geospatial tools
+        run: python -m pip install --quiet overturemaps 'shapely>=2' rasterio
+      - name: Query and fuse Overture building attributes
+        run: timeout 180 python fuse_overture.py
+        continue-on-error: true
+      - name: Acquire actual 10 m land cover
+        run: timeout 120 python acquire_landcover.py
+        continue-on-error: true
+      - name: Summarize
+        run: |
+          python - <<'PY'
+          import pathlib,json
+          for n in ('fusion-report.json','landcover.json'):
+              p=pathlib.Path('assets')/n
+              if p.exists():
+                  j=json.loads(p.read_text())
+                  j.pop('classes',None);j.pop('matches',None)
+                  print(n,json.dumps(j,ensure_ascii=False))
+              else: print(n,'not acquired')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-geodata
+          path: |
+            campus-v1/assets/osm-fused.json
+            campus-v1/assets/fusion-report.json
+            campus-v1/assets/overture.geojson
+            campus-v1/assets/landcover.json
+          if-no-files-found: warn
+          retention-days: 30
