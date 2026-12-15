@@ -23,8 +23,10 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p evidence
-          timeout 90 gdown --fuzzy 'https://drive.google.com/file/d/1lCKlU1XAhBaLW5R3ttwevLY395pDLAAN/view?usp=sharing' -O /tmp/intersection_search_dwx.rar > evidence/panorama-download.log 2>&1
+          set +e
+          timeout 120 gdown '1lCKlU1XAhBaLW5R3ttwevLY395pDLAAN' -O /tmp/intersection_search_dwx.rar > evidence/panorama-download.log 2>&1
           rc=$?
+          set -e
           echo "Exit code: $rc" >> evidence/panorama-download.log
           if [ "$rc" = 0 ]; then
             ls -lh /tmp/intersection_search_dwx.rar >> evidence/panorama-download.log
