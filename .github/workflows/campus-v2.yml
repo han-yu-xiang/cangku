@@ -1,0 +1,57 @@
+name: Campus V2 fidelity browser validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [campus-v2-fidelity]
+    paths:
+      - '.github/workflows/campus-v2.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: campus-v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-v1.2-desktop
+          run-id: 49502989984
+          github-token: ${{ github.token }}
+          path: /tmp/base-campus
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-geodata
+          run-id: 49503335718
+          github-token: ${{ github.token }}
+          path: /tmp/geodata
+      - name: Restore real maps and textures
+        run: |
+          cp -a /tmp/base-campus/assets .
+          cp -a /tmp/base-campus/node_modules .
+          find /tmp/geodata -name landcover.json -exec cp {} assets/ \;
+          find /tmp/geodata -name osm-fused.json -exec cp {} assets/ \;
+          test -f assets/landcover.json
+          test -f assets/osm-fused.json
+      - name: Geometry regression
+        run: npm test
+      - name: Install browser
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install chromium --with-deps
+      - name: Render actual scene
+        run: node browser-v2.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-v2-validation
+          path: campus-v1/validation-v2/
+          if-no-files-found: warn
+          retention-days: 30
