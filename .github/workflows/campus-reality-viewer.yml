@@ -1,0 +1,51 @@
+name: Campus reality viewer validation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/campus-reality-viewer.yml'
+permissions:
+  contents: read
+jobs:
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: campus-reality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install preparation dependencies
+        run: |
+          pip install gdown pillow
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full
+      - name: Prepare real source panoramas
+        run: python prepare_panorama.py
+      - name: Install viewer and test dependencies
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install chromium --with-deps
+      - name: Real image viewer smoke test
+        run: node viewer-smoke.mjs
+      - name: Package code and numerical report only
+        if: always()
+        run: |
+          mkdir -p ../reality-package/reports
+          cp *.py *.mjs *.html *.bat package.json ../reality-package/
+          if [ -f README.md ]; then cp README.md ../reality-package/; fi
+          if [ -d node_modules/three ]; then mkdir -p ../reality-package/node_modules; cp -a node_modules/three ../reality-package/node_modules/; fi
+          if [ -d reports ]; then cp reports/*.json ../reality-package/reports/ || true; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-reality-viewer
+          path: reality-package/
+          retention-days: 14
