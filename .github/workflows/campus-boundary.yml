@@ -1,0 +1,53 @@
+name: Campus full boundary map audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [campus-v2-fidelity]
+    paths:
+      - '.github/workflows/campus-boundary.yml'
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: campus-v1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Full boundary OSM map
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('acquire_osm.py')
+          p.write_text(p.read_text().replace('121.2028,31.2828,121.2161,31.2938','121.2003,31.2789,121.2186,31.2941'))
+          PY
+          python acquire_osm.py
+      - name: Install geospatial stack
+        run: python -m pip install --quiet rasterio numpy
+      - name: Full boundary vegetation
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('acquire_sentinel.py')
+          s=p.read_text().replace('121.2028,31.2828,121.2161,31.2938','121.2003,31.2789,121.2186,31.2941').replace('W,H=160,132','W,H=220,184')
+          p.write_text(s)
+          p=Path('acquire_landcover.py')
+          s=p.read_text().replace('121.2028,31.2828,121.2161,31.2938','121.2003,31.2789,121.2186,31.2941').replace('out_shape=(132,160)','out_shape=(184,220)').replace("'width':160,'height':132","'width':220,'height':184")
+          p.write_text(s)
+          PY
+          python acquire_landcover.py || true
+          python acquire_sentinel.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-full-boundary-evidence
+          path: |
+            campus-v1/assets/osm.json
+            campus-v1/assets/osm-source.json
+            campus-v1/assets/landcover.json
+            campus-v1/assets/sentinel-2026.json
+          if-no-files-found: error
+          retention-days: 30
