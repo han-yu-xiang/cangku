@@ -4,7 +4,7 @@ const raw=campusData;
 const C=h=>[parseInt(h.slice(0,2),16)/255,parseInt(h.slice(2,4),16)/255,parseInt(h.slice(4,6),16)/255],sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)},dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 let compactMesh=false,layer="generic";
 function meshWriter(){
-const N=49152,groups=new Map(),pages=[];let count=0;
+const N=49152,groups=new Map(),pages=[];let count=0,triangleKind="plain",axis=0;
 function fresh(kind){return {kind,n:0,p:new Float32Array(N*3),uv:new Float32Array(N*2),norm:new Int8Array(N*3),col:new Uint8Array(N*3)};}
 function flush(g){if(!g.n)return;pages.push({kind:g.kind,p:g.p.slice(0,g.n*3),uv:g.uv.slice(0,g.n*2),norm:g.norm.slice(0,g.n*3),col:g.col.slice(0,g.n*3)});}
 function lin(c){return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);}
@@ -12,17 +12,17 @@ return {get length(){return count*9;},push(x,y,z,nx,ny,nz,r,g,b){
 if(!Number.isFinite(x+y+z+nx+ny+nz+r+g+b))throw Error("非有限坐标");if(count>=15000000)throw Error("模型超出1500万顶点；请使用标准细节。");
 let kind="plain";const ground=ny>.8&&y<.65;
 if(layer==="water"&&ground&&b>r*1.4&&g>r*1.2)kind="water";
-else if(layer==="vegetation")kind="leaf";
+else if(layer==="vegetation"&&g>r*1.03&&g>b*1.08)kind="leaf";
 else if(b>r*1.08&&g>r*1.03&&Math.abs(ny)<.45&&y>.7&&layer==="building")kind="glass";
 else if(ground&&g>r*1.08&&g>b*1.19)kind="grass";
 else if(layer==="road"&&ground&&Math.max(r,g,b)<.60)kind="asphalt";
 else if(ground&&r>.55&&g>.48&&r>b*1.025)kind="paving";
 else if(layer==="building"&&Math.abs(ny)<.6&&r>.43&&Math.max(r,g,b)-Math.min(r,g,b)<.25)kind="wall";
-let q=groups.get(kind);if(!q){q=fresh(kind);groups.set(kind,q);}if(q.n===N){flush(q);q=fresh(kind);groups.set(kind,q);}
+if(count%3===0){triangleKind=kind;axis=Math.abs(ny)>=Math.max(Math.abs(nx),Math.abs(nz))?1:Math.abs(nx)>Math.abs(nz)?0:2;}kind=triangleKind;let q=groups.get(kind);if(!q){q=fresh(kind);groups.set(kind,q);}if(q.n===N){flush(q);q=fresh(kind);groups.set(kind,q);}
 let i=q.n*3,j=q.n*2;q.p[i]=x;q.p[i+1]=y;q.p[i+2]=z;q.norm[i]=Math.round(clamp(nx,-1,1)*127);q.norm[i+1]=Math.round(clamp(ny,-1,1)*127);q.norm[i+2]=Math.round(clamp(nz,-1,1)*127);
 q.col[i]=Math.round(lin(clamp(r,0,1))*255);q.col[i+1]=Math.round(lin(clamp(g,0,1))*255);q.col[i+2]=Math.round(lin(clamp(b,0,1))*255);
 let tile=kind==="grass"?4:kind==="asphalt"?5:kind==="wall"?2:kind==="paving"?2:kind==="water"?3:1;
-if(Math.abs(ny)>=Math.max(Math.abs(nx),Math.abs(nz))){q.uv[j]=x/tile;q.uv[j+1]=z/tile;}else if(Math.abs(nx)>Math.abs(nz)){q.uv[j]=z/tile;q.uv[j+1]=y/tile;}else{q.uv[j]=x/tile;q.uv[j+1]=y/tile;}q.n++;count++;
+if(axis===1){q.uv[j]=x/tile;q.uv[j+1]=z/tile;}else if(axis===0){q.uv[j]=z/tile;q.uv[j+1]=y/tile;}else{q.uv[j]=x/tile;q.uv[j+1]=y/tile;}q.n++;count++;
 },finish(){for(let q of groups.values())flush(q);return pages;}};}
 let data=meshWriter(),count=0,seed=789,shadowDirty=true,yOffset=0;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
 function tri(a,b,c,col){let n=unit(cross(sub(b,a),sub(c,a)));for(let p of [a,b,c])data.push(p[0],p[1]+yOffset,p[2],...n,...col);}
