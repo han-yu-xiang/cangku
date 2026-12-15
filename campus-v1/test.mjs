@@ -1,0 +1,8 @@
+import {readFile} from 'node:fs/promises';import assert from 'node:assert/strict';
+const code=await readFile(new URL('./geometry-worker.js',import.meta.url),'utf8'),{generate,normalize}=new Function(code+'\nreturn {generate,normalize};')();
+const poly=(lat,lon,d=.0003)=>[[lat,lon],[lat,lon+d],[lat+d,lon+d],[lat+d,lon],[lat,lon]].map(([lat,lon])=>({lat,lon}));
+const mock={elements:[null,...Array.from({length:6},(_,i)=>({type:'way',id:111+i,tags:{building:'university'},geometry:poly(31.285+i*.0006,121.208)})),...Array.from({length:6},(_,i)=>({type:'way',id:999+i,tags:{highway:'residential'},geometry:[{lat:31.283+i*.0002,lon:121.0},{lat:31.283+i*.0002,lon:121.4}]})),{type:'relation',id:20000,tags:{building:'university',height:'15'},members:[{type:'way',ref:201,role:'outer',geometry:poly(31.288,121.210,.0007)},{type:'way',ref:202,role:'inner',geometry:poly(31.2882,121.2102,.0002)}]}]};
+function check(r){let n=0;for(let p of r.pages){assert.equal(p.p.length%9,0);assert.equal(p.uv.length,p.p.length/3*2);assert.equal(p.norm.length,p.p.length);assert.equal(p.col.length,p.p.length);n+=p.p.length/3;for(let x of p.p)assert(Number.isFinite(x));}assert.equal(n,r.stats.vertices);return n/3;}
+let r=generate(null,true);console.log('Reference triangles:',check(r));assert.equal(r.buildings.length,24);r=null;
+let a=generate(mock,true);console.log('OSM triangles:',check(a));assert.equal(a.buildings.length,7);assert.equal(a.roads.length,6);assert.equal(a.stats.streetDetail.courtyards,1);assert(a.stats.audit.roads.every(r=>r.length<2000));assert.throws(()=>generate({elements:[]},true));assert.equal(normalize(normalize(mock)).elements.filter(e=>e.holes?.length).length,1);
+console.log('Geometry, bounds, OSM import, courtyard and invalid-map checks passed.');
