@@ -10,7 +10,7 @@ pause
 exit /b 1
 :valid
 set "OUT=reconstruction\intersection-%I%-%RANDOM%-%RANDOM%"
-python -m pip install pycolmap==4.0.4 opencv-python-headless numpy
+python -m pip install pycolmap==4.0.4 opencv-python-headless==4.11.0.86 numpy
 if errorlevel 1 (echo Install Python 3.12 x64 if no compatible wheel is found. & pause & exit /b 1)
 python -c "from pathlib import Path; p=Path('data'); (p/'data_campus_all.txt').write_text('\n'.join((p/n).read_text(encoding='utf8') for n in ['data_campus_train.txt','data_campus_test.txt','data_campus_new.txt']),encoding='utf8')"
 if errorlevel 1 (pause & exit /b 1)
