@@ -1,0 +1,48 @@
+name: Campus V1 open asset acquisition
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/campus-assets.yml'
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: campus-v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Acquire public map and CC0 materials
+        run: node acquire.mjs
+        continue-on-error: true
+      - name: Validate geometry
+        run: npm test
+      - name: Test real map if downloaded
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile,writeFile} from 'node:fs/promises';
+          let raw;
+          try { raw=JSON.parse(await readFile('assets/osm.json','utf8')); }
+          catch(e) { console.log('Real map unavailable:',e.message); process.exit(0); }
+          const code=await readFile('geometry-worker.js','utf8');
+          const {generate}=new Function(code+'\nreturn {generate};')();
+          const result=generate(raw,true);
+          const report={buildings:result.stats.buildings,roads:result.stats.roads,triangles:result.stats.vertices/3};
+          console.log(JSON.stringify(report));
+          await writeFile('assets/real-map-validation.json',JSON.stringify(report,null,2));
+          JS
+        continue-on-error: true
+      - name: Upload acquired resources and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-v1-assets
+          path: campus-v1/assets/
+          if-no-files-found: warn
+          retention-days: 7
