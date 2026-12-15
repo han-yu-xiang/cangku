@@ -55,29 +55,37 @@ def main():
     if len(manifest)<24:raise RuntimeError('Not enough perspective images')
     db=str(a.out/'database.db')
     reader=pycolmap.ImageReaderOptions(camera_params=f'{f},{f},{a.side/2},{a.side/2}')
-    kwargs=dict(camera_mode=pycolmap.CameraMode.SINGLE,camera_model='PINHOLE',reader_options=reader,device=pycolmap.Device.cpu)
+    kwargs=dict(camera_mode=pycolmap.CameraMode.SINGLE,reader_options=reader,device=pycolmap.Device.cpu)
     doc=pycolmap.extract_features.__doc__ or ''
+    if 'camera_model:' in doc:kwargs['camera_model']='PINHOLE'
+    else:reader.camera_model='PINHOLE'
     if 'sift_options' in doc:
         opt=pycolmap.SiftExtractionOptions();opt.max_num_features=2500;opt.num_threads=4;kwargs['sift_options']=opt
     elif 'extraction_options' in doc:
         cls=getattr(pycolmap,'FeatureExtractionOptions',None)
         if cls:
-            opt=cls();opt.num_threads=4
-            if hasattr(opt,'sift'):opt.sift.max_num_features=2500
+            opt=cls();
+            if hasattr(opt,'num_threads'):opt.num_threads=4
+            if hasattr(opt,'sift') and opt.sift is not None:opt.sift.max_num_features=2500
             kwargs['extraction_options']=opt
     pycolmap.extract_features(db,str(images),**kwargs);report['stage']='features';save()
-    pycolmap.match_exhaustive(db,device=pycolmap.Device.cpu);report['stage']='matched';save()
+    matchkw={'device':pycolmap.Device.cpu}
+    if hasattr(pycolmap,'FeatureMatchingOptions'):
+        mo=pycolmap.FeatureMatchingOptions()
+        if hasattr(mo,'num_threads'):mo.num_threads=4
+        matchkw['matching_options']=mo
+    pycolmap.match_exhaustive(db,**matchkw);report['stage']='matched';save()
     options=pycolmap.IncrementalPipelineOptions();options.min_model_size=4;options.ba_refine_focal_length=False;options.ba_refine_extra_params=False;options.num_threads=4
     if hasattr(options,'max_runtime_seconds'):options.max_runtime_seconds=180
     if hasattr(options,'random_seed'):options.random_seed=0
     models=pycolmap.incremental_mapping(db,str(images),str(sparse),options=options)
     for k,m in models.items():
-        names=[i.name for i in m.images.values() if (i.has_pose if isinstance(i.has_pose,bool) else i.has_pose())] if m.images and hasattr(next(iter(m.images.values())),'has_pose') else [m.images[i].name for i in m.reg_image_ids()]
+        names=[m.images[i].name for i in m.reg_image_ids()]
         orig={n.split('_yaw')[0] for n in names}
         pts=m.num_points3D()
         tracks=[p.track.length() for p in m.points3D.values()]
         report['models'].append({'model_id':int(k),'registered_views':m.num_reg_images(),'unique_source_panoramas':len(orig),'points3D':pts,'mean_track_length':float(np.mean(tracks)) if tracks else None,'mean_reprojection_error_px':float(m.compute_mean_reprojection_error()),'registered_names':names})
-        m.export_PLY(str(a.out/f'cloud_{k}.ply'))
+        if hasattr(m,'export_PLY'):m.export_PLY(str(a.out/f'cloud_{k}.ply'))
     report['stage']='sfm_complete'
     report['best_registered_fraction']=max((m['registered_views']/len(manifest) for m in report['models']),default=0)
     report['best_source_fraction']=max((m['unique_source_panoramas']/report['selected_panorama_count'] for m in report['models']),default=0)
