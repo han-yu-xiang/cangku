@@ -1,0 +1,80 @@
+name: AutoFP benchmark data
+on:
+  push:
+    branches: [benchmark/bbo-gsasii-20261216]
+    paths:
+      - '.github/workflows/autofp-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: BBO-GSASII
+          path: BBO_GSASII
+          run-id: 49733656732
+          github-token: ${{ github.token }}
+      - name: Download and verify original AutoFP files
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, json, pathlib, shutil, urllib.request, math
+          root = pathlib.Path('AutoFP_benchmark')
+          root.mkdir(exist_ok=True)
+          rev = 'a81888f834ca62f1c71cb5763b7542864da8877d'
+          base = 'https://raw.githubusercontent.com/xpclove/autofp/' + rev + '/'
+          files = {
+              'PXRD/Y2O3/Y2O3.dat': ('example/Y2O3/Y2O3.dat','ebf99403d5bac3e9348095a704ebf574fb88cd39'),
+              'PXRD/Y2O3/Y2O3.pcr': ('example/Y2O3/Y2O3.pcr','13d123c36ac522345b0bf1afde7c5fd6e3c6710b'),
+              'PXRD/Y2O3/Y2O3.cif': ('example/Y2O3/Y2O3.cif','9f5527fba54f1858c8fe411253ffff07d169e729'),
+              'PXRD/DSMO/dsmo.dat': ('example/dsmo/dsmo.dat','0bdaa174d2bb40ed0bba75e7135ff2b491571025'),
+              'PXRD/DSMO/dsmo.pcr': ('example/dsmo/dsmo.pcr','8df821c09e37a7483aa9236915f001b4aa33fc52'),
+              'PXRD/DSMO/dsmo_OK.pcr': ('example/dsmo/dsmo_OK.pcr','65d325915d97ee1836ab9851a48aecf0d8cfae92'),
+              'Neutron/PbSO4/pbso4.dat': ('example/pbso4/pbso4.dat','996f452b17e34041cdb0e2a38ab04e2bdfaf8e13'),
+              'Neutron/PbSO4/raw.pcr': ('example/pbso4/raw.pcr','1c447c09e57865cbdb47d4b86780decccd7dc97a'),
+              'Neutron/LaMnO3/lmo.dat': ('example/lmo/lmo.dat','97307324fda53c4f2805829246f80b042efa788e'),
+              'Neutron/LaMnO3/lmo.pcr': ('example/lmo/lmo.pcr','d40a311a233f3d03831a0d8eb05f4c82fd66bf09'),
+          }
+          for dest,(src,expected) in files.items():
+              with urllib.request.urlopen(base+src,timeout=60) as f:
+                  data=f.read()
+              actual=hashlib.sha1(f'blob {len(data)}'.encode()+b'\0'+data).hexdigest()
+              assert actual==expected,(src,actual,expected)
+              p=root/'original'/dest
+              p.parent.mkdir(parents=True,exist_ok=True)
+              p.write_bytes(data)
+              print('PASS source hash',src,actual,flush=True)
+          bbo=pathlib.Path('BBO_GSASII')
+          report=json.loads((bbo/'conversion_report.json').read_text())
+          def readcols(p):
+              return [tuple(map(float,l.split())) for l in p.read_text().splitlines() if l.strip() and not l.lstrip().startswith(('#','!'))]
+          overlap={}
+          for name,dat in [('Y2O3','Y2O3.dat'),('DSMO','dsmo.dat')]:
+              raw=readcols(root/'original'/'PXRD'/name/dat)
+              assert all(len(r)==2 for r in raw)
+              assert all(math.isfinite(v) for row in raw for v in row)
+              assert all(a[0]<b[0] for a,b in zip(raw,raw[1:]))
+              converted=readcols(bbo/name/(name+'.xye'))
+              same=len(raw)==len(converted) and all(math.isclose(a[0],b[0],rel_tol=0,abs_tol=1e-8) and math.isclose(a[1],b[1],rel_tol=0,abs_tol=1e-8) for a,b in zip(raw,converted))
+              overlap[name]={'original_points':len(raw),'original_range':[raw[0][0],raw[-1][0]],'BBO_points':len(converted),'identical_within_1e-8':same,'BBO_import_validation':report[name]}
+              if same and report[name]['status']=='PASS':
+                  dest=root/'GSASII_BBO_initial'/name
+                  shutil.copytree(bbo/name,dest)
+              print(name,json.dumps(overlap[name]),flush=True)
+          (root/'comparison_report.json').write_text(json.dumps({'source_revision':rev,'files':files,'overlap':overlap},indent=2))
+          shutil.copyfile('benchmark/README.md',root/'README.md')
+          shutil.copyfile(bbo/'conversion_report.json',root/'BBO_conversion_report.json')
+          PY
+      - name: Upload AutoFP source and verified GSAS-II inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoFP-benchmark
+          path: AutoFP_benchmark/
+          retention-days: 14
+          if-no-files-found: error
