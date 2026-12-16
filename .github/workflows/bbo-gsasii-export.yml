@@ -1,0 +1,38 @@
+name: BBO-Rietveld GSAS-II export
+on:
+  push:
+    branches: [benchmark/bbo-gsasii-20261216]
+    paths:
+      - '.github/workflows/bbo-gsasii-export.yml'
+      - 'scripts/prepare_bbo_gsasii.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  convert:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install GSAS-II scripting environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran
+          python -m pip install --upgrade pip
+          git clone --depth 1 https://github.com/AdvancedPhotonSource/GSAS-II.git "$RUNNER_TEMP/GSAS-II"
+          git -C "$RUNNER_TEMP/GSAS-II" rev-parse HEAD
+          python -m pip install "$RUNNER_TEMP/GSAS-II[useful]"
+          python -c "from GSASII import GSASIIscriptable; print(GSASIIscriptable.__file__)"
+      - name: Export and verify three author datasets
+        run: python scripts/prepare_bbo_gsasii.py
+      - name: Upload verified files and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BBO-GSASII
+          path: BBO_GSASII/
+          if-no-files-found: warn
+          retention-days: 14
